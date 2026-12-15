@@ -1,94 +1,91 @@
-import { Timestamp } from 'firebase/firestore';
-
-export const BOOK_CATEGORIES = [
-  'Filsafat',
-  'Desain & Seni',
-  'Arsitektur',
-  'Teknologi',
-  'Sastra',
-  'Sejarah',
-  'Sains',
+export const BOOK_GENRES = [
+  'Fiksi & Sastra',
+  'Sejarah & Budaya',
+  'Pengembangan Diri',
+  'Bisnis & Ekonomi',
+  'Teknologi & Sains',
+  'Referensi & Pendidikan',
 ] as const;
 
-export type BookCategory = (typeof BOOK_CATEGORIES)[number];
+export type BookGenre = (typeof BOOK_GENRES)[number];
 
 export interface Book {
   id: string;
   title: string;
   author: string;
-  isbn: string;
-  category: BookCategory;
+  publisher: string;
   publishedYear: number;
+  genre: BookGenre;
+  ddc: string;
+  isbn: string;
   pages: number;
+  totalQuota: number;
+  availableQuota: number;
+  isPopular: boolean;
   synopsis: string;
-  coverUrl: string;
-  totalCopies: number;
-  availableCopies: number;
-  loanDurationDays: number;
-  digitalReadExcerpt: string;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  chapter1Excerpt: string;
+  coverDataUrl?: string;
 }
 
-export interface BookInput {
-  title: string;
-  author: string;
-  isbn: string;
-  category: BookCategory;
-  publishedYear: number;
-  pages: number;
-  synopsis: string;
-  coverUrl: string;
-  totalCopies: number;
-  availableCopies: number;
-  loanDurationDays: number;
-  digitalReadExcerpt: string;
-}
+export type BookInput = Omit<Book, 'id'>;
 
-export type UserRole = 'member' | 'librarian';
+export type AccountRole = 'member' | 'librarian';
 
-export interface UserProfile {
-  uid: string;
-  displayName: string;
+export interface LibraryAccount {
+  id: string;
+  name: string;
   email: string;
   memberCode: string;
-  role: UserRole;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  role: AccountRole;
 }
 
 export type LoanStatus = 'borrowed' | 'returned';
 
-export interface Loan {
+export interface LoanRecord {
   id: string;
-  userId: string;
-  userName: string;
-  userEmail: string;
+  accountId: string;
+  accountName: string;
   bookId: string;
   bookTitle: string;
   bookAuthor: string;
-  bookCoverUrl: string;
+  bookGenre: BookGenre;
+  durationDays: number;
+  borrowedAt: string; // ISO date string
+  dueAt: string; // ISO date string
+  returnedAt?: string | null;
   status: LoanStatus;
-  borrowedAt: Timestamp;
-  dueAt: Timestamp;
-  returnedAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
 }
 
-export type NotificationType = 'overdue' | 'due_soon';
-
-export interface LibraryNotification {
+export interface HoldQueueItem {
   id: string;
-  userId: string;
-  loanId: string;
+  accountId: string;
+  accountName: string;
   bookId: string;
   bookTitle: string;
-  type: NotificationType;
-  daysOverdue: number;
-  message: string;
-  isRead: boolean;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt: string; // ISO date string
 }
 
-export type ActiveTab = 'catalog' | 'loans' | 'notifications' | 'librarian';
+export type ActivityType =
+  | 'borrow'
+  | 'return'
+  | 'hold_joined'
+  | 'hold_released'
+  | 'overdue_notice'
+  | 'catalog_update';
+
+export interface ActivityNotification {
+  id: string;
+  accountId: string | 'all';
+  bookId?: string;
+  bookTitle?: string;
+  type: ActivityType;
+  title: string;
+  message: string;
+  createdAt: string; // ISO date string
+  isRead: boolean;
+}
+
+export type ActivePage = 'catalog' | 'loans' | 'notifications' | 'librarian';
+export type LibrarianTab = 'catalog' | 'circulation' | 'settings';
+export type ReaderTheme = 'light' | 'cream' | 'dark';
+export type ReaderFontSize = 'sm' | 'md' | 'lg' | 'xl';

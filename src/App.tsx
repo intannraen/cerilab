@@ -3,45 +3,40 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  User,
-} from 'firebase/auth';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import {
-  auth,
-  db,
-  googleProvider,
-  handleFirestoreError,
-  OperationType,
-} from './firebase';
-import {
-  borrowBookOnline,
-  createBook,
-  deleteBook,
-  ensureUserProfile,
-  extendLoanDueDate,
-  markNotificationRead,
-  returnBorrowedBook,
-  seedStarterBooksIfEmpty,
-  simulateLoanOverdue,
-  syncOverdueNotifications,
-  toggleMemberLibrarianRole,
-  updateBook,
-} from './services/libraryService';
-import { LibrarianSessionInfo } from './services/librarianAuthService';
-import {
-  ActiveTab,
+  ActivePage,
+  ActivityNotification,
   Book,
   BookInput,
-  LibraryNotification,
-  Loan,
-  UserProfile,
-  UserRole,
+  HoldQueueItem,
+  LibrarianTab,
+  LibraryAccount,
+  LoanRecord,
 } from './types/library';
+import {
+  createMemberAccountFromEmail,
+  createUid,
+  formatIndonesianDate,
+  getLoanTiming,
+  LibrarianDemoCredentials,
+  loadActiveMember,
+  loadInitialBooks,
+  loadInitialHolds,
+  loadInitialLoans,
+  loadInitialNotifications,
+  loadLibrarianAuthState,
+  loadLibrarianCredentials,
+  resetAllDemoData,
+  sanitizeBookInput,
+  saveActiveMember,
+  saveBooks,
+  saveHolds,
+  saveLibrarianAuthState,
+  saveLibrarianCredentials,
+  saveLoans,
+  saveNotifications,
+} from './services/libraryService';
 import { Header } from './components/Header';
 import { CatalogView } from './components/CatalogView';
 import { BookDetailModal } from './components/BookDetailModal';
@@ -49,7 +44,8 @@ import { DigitalReaderModal } from './components/DigitalReaderModal';
 import { LoansHistoryView } from './components/LoansHistoryView';
 import { NotificationsView } from './components/NotificationsView';
 import { LibrarianView } from './components/LibrarianView';
-import { AuthPortalModal } from './components/AuthPortalModal';
+import { LibrarianLoginView } from './components/LibrarianLoginView';
+import { AuthModal } from './components/AuthModal';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 
 interface ToastBanner {
@@ -58,57 +54,38 @@ interface ToastBanner {
   message: string;
 }
 
-function getFriendlyAuthError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error);
-  if (raw.includes('auth/popup-blocked')) {
-    return 'Pop-up login Google diblokir oleh browser. Mohon izinkan pop-up untuk situs ini lalu coba lagi.';
-  }
-  if (
-    raw.includes('auth/popup-closed-by-user') ||
-    raw.includes('auth/cancelled-popup-request')
-  ) {
-    return 'Jendela masuk Google ditutup sebelum proses selesai. Silakan coba lagi.';
-  }
-  if (raw.includes('auth/unauthorized-domain')) {
-    return 'Domain aplikasi belum terdaftar di Firebase Authentication Authorized Domains.';
-  }
-  if (raw.includes('auth/network-request-failed')) {
-    return 'Koneksi jaringan gagal saat menghubungi layanan login Google.';
-  }
-  return `Gagal masuk dengan akun Google: ${raw}`;
-}
-
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('catalog');
-  const [portalMode, setPortalMode] = useState<UserRole>('member');
-  const [librarianSession, setLibrarianSession] =
-    useState<LibrarianSessionInfo | null>(null);
+  const [books, setBooks] = useState<Book[]>(() => loadInitialBooks());
+  const [loans, setLoans] = useState<LoanRecord[]>(() => loadInitialLoans());
+  const [holds, setHolds] = useState<HoldQueueItem[]>(() => loadInitialHolds());
+  const [notifications, setNotifications] = useState<ActivityNotification[]>(() =>
+    loadInitialNotifications(),
+  );
 
-  const [authReady, setAuthReady] = useState(false);
-  const [isAuthenticating, setIsAuthenticating] = useState(false);
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [activeMember, setActiveMember] = useState<LibraryAccount | null>(() =>
+    loadActiveMember(),
+  );
+  const [isLibrarianAuthenticated, setIsLibrarianAuthenticated] = useState<boolean>(
+    () => loadLibrarianAuthState(),
+  );
+  const [librarianCreds, setLibrarianCreds] = useState<LibrarianDemoCredentials>(() =>
+    loadLibrarianCredentials(),
+  );
+
+  const [activePage, setActivePage] = useState<ActivePage>(() =>
+    loadLibrarianAuthState() ? 'librarian' : 'catalog',
+  );
+  const [librarianTab, setLibrarianTab] = useState<LibrarianTab>('catalog');
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authInitialPortal, setAuthInitialPortal] = useState<UserRole>('member');
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authPromptReason, setAuthPromptReason] = useState<string | null>(null);
+  const [pendingBookIdAfterAuth, setPendingBookIdAfterAuth] = useState<string | null>(
+    null,
+  );
 
-  const [books, setBooks] = useState<Book[]>([]);
-  const [loadingBooks, setLoadingBooks] = useState(true);
-  const [allLoans, setAllLoans] = useState<Loan[]>([]);
-  const [loadingLoans, setLoadingLoans] = useState(false);
-  const [notifications, setNotifications] = useState<LibraryNotification[]>([]);
-  const [allMembers, setAllMembers] = useState<UserProfile[]>([]);
-
-  const [selectedBook, setSelectedBook] = useState<Book | null>(null);
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [readingBook, setReadingBook] = useState<Book | null>(null);
-  const [isBorrowing, setIsBorrowing] = useState(false);
-  const [returningLoanId, setReturningLoanId] = useState<string | null>(null);
-  const [isSeeding, setIsSeeding] = useState(false);
   const [toast, setToast] = useState<ToastBanner | null>(null);
-
-  const autoSeededRef = useRef(false);
-  const syncInProgressRef = useRef(false);
 
   const showToast = useCallback((type: 'success' | 'error', message: string) => {
     setToast({ id: Date.now(), type, message });
@@ -120,607 +97,730 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  // 1. Firebase Auth Listener
+  // Persist state slices to localStorage
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      if (user) {
-        try {
-          const profile = await ensureUserProfile(user);
-          setUserProfile(profile);
-          if (profile.role !== 'librarian') {
-            setPortalMode('member');
-          }
-        } catch (err) {
-          console.error('ensureUserProfile error:', err);
-          setAuthError(
-            err instanceof Error
-              ? err.message
-              : 'Gagal memuat profil anggota dari Firestore.',
-          );
-          setUserProfile(null);
+    saveBooks(books);
+  }, [books]);
+
+  useEffect(() => {
+    saveLoans(loans);
+  }, [loans]);
+
+  useEffect(() => {
+    saveHolds(holds);
+  }, [holds]);
+
+  useEffect(() => {
+    saveNotifications(notifications);
+  }, [notifications]);
+
+  useEffect(() => {
+    saveActiveMember(activeMember);
+  }, [activeMember]);
+
+  useEffect(() => {
+    saveLibrarianAuthState(isLibrarianAuthenticated);
+  }, [isLibrarianAuthenticated]);
+
+  useEffect(() => {
+    saveLibrarianCredentials(librarianCreds);
+  }, [librarianCreds]);
+
+  // Automatic Overdue Notification Check
+  useEffect(() => {
+    const now = Date.now();
+    const activeOverdueLoans = loans.filter(
+      (loan) => loan.status === 'borrowed' && getLoanTiming(loan, now).isOverdue,
+    );
+    if (activeOverdueLoans.length === 0) return;
+
+    setNotifications((prev) => {
+      const additions: ActivityNotification[] = [];
+      for (const loan of activeOverdueLoans) {
+        const expectedId = `notif-overdue-${loan.id}`;
+        const alreadyExists = prev.some(
+          (n) =>
+            n.id === expectedId ||
+            (n.type === 'overdue_notice' &&
+              n.accountId === loan.accountId &&
+              n.bookId === loan.bookId &&
+              !n.isRead),
+        );
+        if (!alreadyExists) {
+          const timing = getLoanTiming(loan, now);
+          additions.push({
+            id: expectedId,
+            accountId: loan.accountId,
+            bookId: loan.bookId,
+            bookTitle: loan.bookTitle,
+            type: 'overdue_notice',
+            title: 'Keterlambatan Pengembalian',
+            message: `Buku "${loan.bookTitle}" melewati jatuh tempo (${formatIndonesianDate(
+              loan.dueAt,
+            )}) selama ${timing.daysOverdue} hari. Segera kembalikan untuk melepaskan lisensi bagi pemustaka lain.`,
+            createdAt: new Date(now).toISOString(),
+            isRead: false,
+          });
         }
-      } else {
-        setUserProfile(null);
-        setAllLoans([]);
-        setNotifications([]);
-        setAllMembers([]);
-        setPortalMode('member');
       }
-      setAuthReady(true);
+      if (additions.length === 0) return prev;
+      return [...additions, ...prev];
     });
-    return () => unsub();
-  }, []);
+  }, [loans]);
 
-  // 2. Public Books Listener
-  useEffect(() => {
-    const booksRef = collection(db, 'books');
-    const unsub = onSnapshot(
-      booksRef,
-      (snapshot) => {
-        const list: Book[] = snapshot.docs.map((docSnap) => ({
-          id: docSnap.id,
-          ...(docSnap.data() as Omit<Book, 'id'>),
-        }));
-        list.sort((a, b) => a.title.localeCompare(b.title, 'id'));
-        setBooks(list);
-        setLoadingBooks(false);
-      },
-      (error) => {
-        setLoadingBooks(false);
-        handleFirestoreError(error, OperationType.LIST, 'books');
-      },
-    );
-    return () => unsub();
-  }, []);
-
-  useEffect(() => {
-    if (!selectedBook) return;
-    const updated = books.find((b) => b.id === selectedBook.id);
-    if (updated) setSelectedBook(updated);
-  }, [books, selectedBook]);
-
-  // 3. Auto-seed starter books once if librarian signs in to empty catalog
-  useEffect(() => {
-    if (
-      authReady &&
-      userProfile?.role === 'librarian' &&
-      !loadingBooks &&
-      books.length === 0 &&
-      !autoSeededRef.current
-    ) {
-      autoSeededRef.current = true;
-      setIsSeeding(true);
-      void seedStarterBooksIfEmpty()
-        .then((count) => {
-          if (count > 0) {
-            showToast('success', `${count} buku awal dimuat ke katalog CeriLib.`);
-          }
-        })
-        .finally(() => setIsSeeding(false));
-    }
-  }, [authReady, userProfile, loadingBooks, books.length, showToast]);
-
-  // 4. Loans Listener
-  useEffect(() => {
-    if (!authReady || !userProfile) return;
-
-    setLoadingLoans(true);
-    const loansQuery =
-      userProfile.role === 'librarian'
-        ? collection(db, 'loans')
-        : query(collection(db, 'loans'), where('userId', '==', userProfile.uid));
-
-    const unsub = onSnapshot(
-      loansQuery,
-      (snapshot) => {
-        const list: Loan[] = snapshot.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<Loan, 'id'>),
-        }));
-        setAllLoans(list);
-        setLoadingLoans(false);
-      },
-      (error) => {
-        setLoadingLoans(false);
-        handleFirestoreError(error, OperationType.LIST, 'loans');
-      },
-    );
-    return () => unsub();
-  }, [authReady, userProfile]);
-
-  // 5. Notifications Listener
-  useEffect(() => {
-    if (!authReady || !userProfile) return;
-
-    const notifQuery =
-      userProfile.role === 'librarian'
-        ? collection(db, 'notifications')
-        : query(
-            collection(db, 'notifications'),
-            where('userId', '==', userProfile.uid),
-          );
-
-    const unsub = onSnapshot(
-      notifQuery,
-      (snapshot) => {
-        const list: LibraryNotification[] = snapshot.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<LibraryNotification, 'id'>),
-        }));
-        setNotifications(list);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'notifications');
-      },
-    );
-    return () => unsub();
-  }, [authReady, userProfile]);
-
-  // 6. Members Listener (Librarian only)
-  useEffect(() => {
-    if (!authReady || userProfile?.role !== 'librarian') {
-      setAllMembers([]);
-      return;
-    }
-
-    const unsub = onSnapshot(
-      collection(db, 'users'),
-      (snapshot) => {
-        const list: UserProfile[] = snapshot.docs.map(
-          (d) => d.data() as UserProfile,
-        );
-        list.sort((a, b) => a.displayName.localeCompare(b.displayName, 'id'));
-        setAllMembers(list);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'users');
-      },
-    );
-    return () => unsub();
-  }, [authReady, userProfile]);
-
-  // 7. Automatic Overdue Notification Engine
-  const runOverdueCheck = useCallback(async (): Promise<number> => {
-    if (!userProfile || syncInProgressRef.current) return 0;
-    syncInProgressRef.current = true;
-    try {
-      return await syncOverdueNotifications(
-        allLoans,
-        notifications,
-        userProfile.uid,
-        userProfile.role === 'librarian',
-      );
-    } finally {
-      syncInProgressRef.current = false;
-    }
-  }, [userProfile, allLoans, notifications]);
-
-  useEffect(() => {
-    if (!authReady || !userProfile || allLoans.length === 0) return;
-    void runOverdueCheck();
-  }, [authReady, userProfile, allLoans, runOverdueCheck]);
-
-  useEffect(() => {
-    if (!authReady || !userProfile) return;
-    const interval = window.setInterval(() => {
-      void runOverdueCheck();
-    }, 30000);
-    return () => window.clearInterval(interval);
-  }, [authReady, userProfile, runOverdueCheck]);
-
-  // Derived data for current user
-  const userLoans = useMemo(() => {
-    if (!userProfile) return [];
-    return allLoans.filter((l) => l.userId === userProfile.uid);
-  }, [allLoans, userProfile]);
-
-  const userNotifications = useMemo(() => {
-    if (!userProfile) return [];
-    return notifications.filter((n) => n.userId === userProfile.uid);
-  }, [notifications, userProfile]);
-
-  const unreadUserNotifications = useMemo(
-    () => userNotifications.filter((n) => !n.isRead),
-    [userNotifications],
+  const selectedBook = useMemo(
+    () => books.find((b) => b.id === selectedBookId) ?? null,
+    [books, selectedBookId],
   );
 
-  const unreadOverdueForUser = useMemo(
-    () => userNotifications.filter((n) => !n.isRead && n.type === 'overdue'),
-    [userNotifications],
+  const visibleMemberNotifications = useMemo(() => {
+    if (!activeMember) return [];
+    return notifications.filter(
+      (n) => n.accountId === activeMember.id || n.accountId === 'all',
+    );
+  }, [notifications, activeMember]);
+
+  const unreadNotificationsCount = useMemo(
+    () => visibleMemberNotifications.filter((n) => !n.isRead).length,
+    [visibleMemberNotifications],
   );
 
-  // Auth Portal Handlers
-  const openAuthModal = useCallback((portal: UserRole = 'member') => {
-    setAuthInitialPortal(portal);
-    setAuthError(null);
-    setAuthModalOpen(true);
-  }, []);
+  const activeLoansCountForMember = useMemo(() => {
+    if (!activeMember) return 0;
+    return loans.filter(
+      (l) => l.accountId === activeMember.id && l.status === 'borrowed',
+    ).length;
+  }, [loans, activeMember]);
 
-  const handleMemberGoogleLogin = async () => {
-    setIsAuthenticating(true);
-    setAuthError(null);
-    try {
-      const credential = await signInWithPopup(auth, googleProvider);
-      const profile = await ensureUserProfile(credential.user);
-      setUserProfile(profile);
-      setPortalMode('member');
-      setActiveTab('catalog');
-      setAuthModalOpen(false);
-      showToast('success', `Berhasil masuk sebagai Anggota (${profile.displayName}).`);
-    } catch (error) {
-      setAuthError(getFriendlyAuthError(error));
-    } finally {
-      setIsAuthenticating(false);
+  const unreadOverdueForMember = useMemo(() => {
+    if (!activeMember) return [];
+    return notifications.filter(
+      (n) =>
+        !n.isRead &&
+        n.type === 'overdue_notice' &&
+        n.accountId === activeMember.id,
+    );
+  }, [notifications, activeMember]);
+
+  // Member Email Auth Handlers
+  const openMemberLoginModal = useCallback(
+    (reason?: string, pendingBookId?: string) => {
+      setAuthPromptReason(reason ?? null);
+      setPendingBookIdAfterAuth(pendingBookId ?? null);
+      setAuthModalOpen(true);
+    },
+    [],
+  );
+
+  const handleSubmitMemberEmail = (email: string, nickname?: string) => {
+    const account = createMemberAccountFromEmail(email, nickname);
+    setActiveMember(account);
+    showToast('success', `Berhasil masuk sebagai ${account.name} (${account.email}).`);
+
+    if (pendingBookIdAfterAuth) {
+      setSelectedBookId(pendingBookIdAfterAuth);
+      setPendingBookIdAfterAuth(null);
     }
+    setAuthPromptReason(null);
   };
 
-  const handleLibrarianCredentialsVerified = (session: LibrarianSessionInfo) => {
-    setLibrarianSession(session);
-    setAuthError(null);
-    if (userProfile?.role === 'librarian') {
-      setPortalMode('librarian');
-      setAuthModalOpen(false);
-      showToast('success', `Selamat datang di Ruang Pustakawan (${session.username}).`);
+  const handleSignOutMember = () => {
+    setActiveMember(null);
+    setReadingBook(null);
+    if (activePage === 'loans' || activePage === 'notifications') {
+      setActivePage('catalog');
     }
+    showToast('success', 'Anda telah keluar dari sesi email pemustaka.');
   };
 
-  const handleConnectLibrarianFirestore = async () => {
-    setIsAuthenticating(true);
-    setAuthError(null);
-    try {
-      const credential = await signInWithPopup(auth, googleProvider);
-      const profile = await ensureUserProfile(credential.user);
-      setUserProfile(profile);
-      if (profile.role === 'librarian') {
-        setPortalMode('librarian');
-        setAuthModalOpen(false);
-        showToast('success', 'Ruang Kerja Pustakawan aktif.');
-      } else {
-        setAuthError(
-          `Akun Google ${profile.email} belum terdaftar sebagai Pustakawan di database. Gunakan akun pustakawan terotorisasi.`,
-        );
+  // Librarian Navigation & Auth Handlers
+  const handleOpenLibrarianSection = (tab: LibrarianTab = 'catalog') => {
+    setLibrarianTab(tab);
+    setActivePage('librarian');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleLibrarianLoginSuccess = () => {
+    setIsLibrarianAuthenticated(true);
+    setActivePage('librarian');
+    showToast('success', 'Masuk ke Halaman Pustakawan.');
+  };
+
+  const handleExitLibrarianMode = () => {
+    setIsLibrarianAuthenticated(false);
+    setActivePage('catalog');
+    showToast('success', 'Keluar dari Mode Pustakawan.');
+  };
+
+  const handleScrollToCatalog = () => {
+    setActivePage('catalog');
+    window.setTimeout(() => {
+      const el = document.getElementById('katalog-genre');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
-    } catch (error) {
-      setAuthError(getFriendlyAuthError(error));
-    } finally {
-      setIsAuthenticating(false);
-    }
+    }, 60);
   };
 
-  const handleSignOut = async () => {
-    if (librarianSession) {
-      void fetch('/api/librarian/logout', { method: 'POST' });
-    }
-    setLibrarianSession(null);
-    setPortalMode('member');
-    await signOut(auth);
-    setActiveTab('catalog');
-    showToast('success', 'Anda telah keluar dari sesi CeriLib.');
-  };
-
-  const handleBorrowBook = async (book: Book, durationDays: number) => {
-    if (!userProfile) {
-      openAuthModal('member');
+  // Catalog Action Gate (if not signed in by email, prompt login first)
+  const handleCatalogBorrowAction = (book: Book) => {
+    if (!activeMember) {
+      openMemberLoginModal(
+        `Silakan masuk dengan alamat email Anda terlebih dahulu untuk meminjam atau mengantre "${book.title}".`,
+        book.id,
+      );
       return;
     }
-    setIsBorrowing(true);
-    try {
-      await borrowBookOnline({ book, user: userProfile, durationDays });
-      showToast(
-        'success',
-        `Berhasil meminjam "${book.title}" selama ${durationDays} hari.`,
+    setSelectedBookId(book.id);
+  };
+
+  const handleReadBookRequest = (book: Book) => {
+    if (!activeMember) {
+      openMemberLoginModal(
+        `Silakan masuk dengan alamat email Anda terlebih dahulu untuk membaca "${book.title}".`,
+        book.id,
       );
-      setSelectedBook(null);
-    } catch (error) {
+      return;
+    }
+    setReadingBook(book);
+  };
+
+  // Circulation Handlers
+  const handleBorrowBook = (book: Book, durationDays: number) => {
+    if (!activeMember) {
+      openMemberLoginModal(
+        `Silakan masuk dengan alamat email Anda terlebih dahulu untuk meminjam "${book.title}".`,
+        book.id,
+      );
+      return;
+    }
+
+    const existingActiveLoan = loans.find(
+      (l) =>
+        l.accountId === activeMember.id &&
+        l.bookId === book.id &&
+        l.status === 'borrowed',
+    );
+    if (existingActiveLoan) {
+      showToast('error', `Anda sedang meminjam "${book.title}".`);
+      return;
+    }
+
+    const latestBook = books.find((b) => b.id === book.id);
+    if (!latestBook || latestBook.availableQuota <= 0) {
       showToast(
         'error',
-        error instanceof Error ? error.message : 'Gagal meminjam buku.',
+        `Stok lisensi "${book.title}" sedang habis. Silakan ikut antrean.`,
       );
-    } finally {
-      setIsBorrowing(false);
+      return;
     }
+
+    const nowMs = Date.now();
+    const borrowedAt = new Date(nowMs).toISOString();
+    const dueAt = new Date(nowMs + durationDays * 86400000).toISOString();
+
+    const newLoan: LoanRecord = {
+      id: createUid('loan'),
+      accountId: activeMember.id,
+      accountName: activeMember.name,
+      bookId: latestBook.id,
+      bookTitle: latestBook.title,
+      bookAuthor: latestBook.author,
+      bookGenre: latestBook.genre,
+      durationDays,
+      borrowedAt,
+      dueAt,
+      returnedAt: null,
+      status: 'borrowed',
+    };
+
+    const newNotif: ActivityNotification = {
+      id: createUid('notif'),
+      accountId: activeMember.id,
+      bookId: latestBook.id,
+      bookTitle: latestBook.title,
+      type: 'borrow',
+      title: 'Peminjaman Berhasil',
+      message: `Anda meminjam "${latestBook.title}" selama ${durationDays} hari (jatuh tempo ${formatIndonesianDate(
+        dueAt,
+      )}).`,
+      createdAt: borrowedAt,
+      isRead: false,
+    };
+
+    setBooks((prev) =>
+      prev.map((b) =>
+        b.id === latestBook.id
+          ? { ...b, availableQuota: Math.max(0, b.availableQuota - 1) }
+          : b,
+      ),
+    );
+    setLoans((prev) => [newLoan, ...prev]);
+    setHolds((prev) =>
+      prev.filter(
+        (h) => !(h.bookId === latestBook.id && h.accountId === activeMember.id),
+      ),
+    );
+    setNotifications((prev) => [newNotif, ...prev]);
+    setSelectedBookId(null);
+    showToast(
+      'success',
+      `Berhasil meminjam "${latestBook.title}" selama ${durationDays} hari.`,
+    );
   };
 
-  const handleReturnBook = async (loan: Loan) => {
-    setReturningLoanId(loan.id);
-    try {
-      await returnBorrowedBook(loan, notifications);
-      showToast('success', `Buku "${loan.bookTitle}" telah dikembalikan.`);
-    } catch (error) {
-      showToast(
-        'error',
-        error instanceof Error ? error.message : 'Gagal mengembalikan buku.',
+  const handleReturnLoan = (loan: LoanRecord) => {
+    if (loan.status === 'returned') return;
+
+    const returnedAt = new Date().toISOString();
+    const queuedForBook = holds.filter((h) => h.bookId === loan.bookId);
+
+    setLoans((prev) =>
+      prev.map((l) =>
+        l.id === loan.id ? { ...l, status: 'returned', returnedAt } : l,
+      ),
+    );
+
+    setBooks((prev) =>
+      prev.map((b) =>
+        b.id === loan.bookId
+          ? {
+              ...b,
+              availableQuota: Math.min(b.totalQuota, b.availableQuota + 1),
+            }
+          : b,
+      ),
+    );
+
+    const returnNotif: ActivityNotification = {
+      id: createUid('notif'),
+      accountId: loan.accountId,
+      bookId: loan.bookId,
+      bookTitle: loan.bookTitle,
+      type: 'return',
+      title: 'Pengembalian Selesai',
+      message: `Buku "${loan.bookTitle}" telah dikembalikan oleh ${loan.accountName}. Kuota lisensi dipulihkan.`,
+      createdAt: returnedAt,
+      isRead: false,
+    };
+
+    const nextWaiter = queuedForBook[0];
+    const releaseNotif: ActivityNotification | null = nextWaiter
+      ? {
+          id: createUid('notif'),
+          accountId: nextWaiter.accountId,
+          bookId: loan.bookId,
+          bookTitle: loan.bookTitle,
+          type: 'hold_released',
+          title: 'Lisensi Antrean Tersedia',
+          message: `Salinan e-book "${loan.bookTitle}" kini tersedia kembali untuk ${nextWaiter.accountName} (Antrean #1).`,
+          createdAt: returnedAt,
+          isRead: false,
+        }
+      : null;
+
+    setNotifications((prev) => {
+      const updatedPrev = prev.map((n) =>
+        n.type === 'overdue_notice' &&
+        n.accountId === loan.accountId &&
+        n.bookId === loan.bookId
+          ? { ...n, isRead: true }
+          : n,
       );
-    } finally {
-      setReturningLoanId(null);
+      return releaseNotif
+        ? [releaseNotif, returnNotif, ...updatedPrev]
+        : [returnNotif, ...updatedPrev];
+    });
+
+    showToast('success', `Buku "${loan.bookTitle}" berhasil dikembalikan.`);
+  };
+
+  const handleReturnLoanByBookId = (bookId: string) => {
+    if (!activeMember) return;
+    const target = loans.find(
+      (l) =>
+        l.accountId === activeMember.id &&
+        l.bookId === bookId &&
+        l.status === 'borrowed',
+    );
+    if (target) {
+      handleReturnLoan(target);
     }
   };
 
-  const handleReturnLoanById = async (loanId: string) => {
-    const loan = allLoans.find((l) => l.id === loanId);
-    if (loan) await handleReturnBook(loan);
-  };
-
-  const handleMarkNotificationRead = async (notificationId: string) => {
-    await markNotificationRead(notificationId);
-  };
-
-  const handleMarkAllUserNotificationsRead = async () => {
-    for (const n of unreadUserNotifications) {
-      await markNotificationRead(n.id);
+  const handleJoinHold = (book: Book) => {
+    if (!activeMember) {
+      openMemberLoginModal(
+        `Masuk dengan email Anda terlebih dahulu untuk mengikuti antrean "${book.title}".`,
+        book.id,
+      );
+      return;
     }
+
+    const alreadyHolding = holds.some(
+      (h) => h.bookId === book.id && h.accountId === activeMember.id,
+    );
+    if (alreadyHolding) {
+      showToast('error', `Anda sudah terdaftar dalam antrean "${book.title}".`);
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const newHold: HoldQueueItem = {
+      id: createUid('hold'),
+      accountId: activeMember.id,
+      accountName: activeMember.name,
+      bookId: book.id,
+      bookTitle: book.title,
+      createdAt: nowIso,
+    };
+
+    const position = holds.filter((h) => h.bookId === book.id).length + 1;
+
+    const holdNotif: ActivityNotification = {
+      id: createUid('notif'),
+      accountId: activeMember.id,
+      bookId: book.id,
+      bookTitle: book.title,
+      type: 'hold_joined',
+      title: 'Terdaftar di Antrean',
+      message: `Anda masuk antrean #${position} untuk e-book "${book.title}".`,
+      createdAt: nowIso,
+      isRead: false,
+    };
+
+    setHolds((prev) => [...prev, newHold]);
+    setNotifications((prev) => [holdNotif, ...prev]);
+    showToast('success', `Berhasil masuk antrean #${position} untuk "${book.title}".`);
+  };
+
+  const handleCancelHold = (holdId: string) => {
+    const target = holds.find((h) => h.id === holdId);
+    setHolds((prev) => prev.filter((h) => h.id !== holdId));
+    if (target) {
+      showToast('success', `Antrean untuk "${target.bookTitle}" dibatalkan.`);
+    }
+  };
+
+  const handleMarkNotificationRead = (notificationId: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === notificationId ? { ...n, isRead: true } : n)),
+    );
+  };
+
+  const handleMarkAllNotificationsRead = () => {
+    const visibleIds = new Set(visibleMemberNotifications.map((n) => n.id));
+    setNotifications((prev) =>
+      prev.map((n) => (visibleIds.has(n.id) ? { ...n, isRead: true } : n)),
+    );
     showToast('success', 'Semua notifikasi ditandai sudah dibaca.');
   };
 
-  const handleSeedStarterCatalog = async () => {
-    setIsSeeding(true);
-    try {
-      const count = await seedStarterBooksIfEmpty();
-      if (count > 0) {
-        showToast('success', `${count} buku koleksi awal berhasil dimuat.`);
-      } else {
-        showToast('success', 'Koleksi katalog sudah terisi.');
-      }
-    } finally {
-      setIsSeeding(false);
+  // Librarian Handlers
+  const handleAddBook = (input: BookInput) => {
+    const clean = sanitizeBookInput(input);
+    const created: Book = {
+      id: createUid('book'),
+      ...clean,
+    };
+    const updateNotif: ActivityNotification = {
+      id: createUid('notif'),
+      accountId: 'all',
+      bookId: created.id,
+      bookTitle: created.title,
+      type: 'catalog_update',
+      title: 'Koleksi Baru Ditambahkan',
+      message: `Judul baru "${created.title}" oleh ${created.author} (${created.genre}) kini tersedia di katalog CeriLib.`,
+      createdAt: new Date().toISOString(),
+      isRead: false,
+    };
+    setBooks((prev) => [created, ...prev]);
+    setNotifications((prev) => [updateNotif, ...prev]);
+    showToast('success', `Buku "${created.title}" berhasil ditambahkan.`);
+  };
+
+  const handleUpdateBook = (bookId: string, input: BookInput) => {
+    const clean = sanitizeBookInput(input);
+    setBooks((prev) =>
+      prev.map((b) => (b.id === bookId ? { ...b, ...clean } : b)),
+    );
+    showToast('success', `Perubahan pada "${clean.title}" disimpan.`);
+  };
+
+  const handleDeleteBook = (bookId: string) => {
+    const target = books.find((b) => b.id === bookId);
+    setBooks((prev) => prev.filter((b) => b.id !== bookId));
+    setHolds((prev) => prev.filter((h) => h.bookId !== bookId));
+    if (selectedBookId === bookId) setSelectedBookId(null);
+    if (target) {
+      showToast('success', `Judul "${target.title}" dihapus dari katalog.`);
     }
   };
 
-  const handleCreateBook = async (input: BookInput) => {
-    await createBook(input);
-    showToast('success', `Buku "${input.title}" ditambahkan ke katalog.`);
-  };
-
-  const handleUpdateBook = async (bookId: string, input: BookInput) => {
-    await updateBook(bookId, input);
-    showToast('success', `Perubahan pada "${input.title}" disimpan.`);
-  };
-
-  const handleDeleteBook = async (bookId: string) => {
-    await deleteBook(bookId);
-    showToast('success', 'Buku berhasil dihapus dari katalog.');
-  };
-
-  const handleSimulateOverdue = async (loanId: string) => {
-    await simulateLoanOverdue(loanId, 2);
+  const handleSimulateOverdue = (loanId: string) => {
+    const pastDue = new Date(Date.now() - 2 * 86400000).toISOString();
+    setLoans((prev) =>
+      prev.map((l) => (l.id === loanId ? { ...l, dueAt: pastDue } : l)),
+    );
     showToast(
       'success',
-      'Jatuh tempo dimundurkan 2 hari. Notifikasi keterlambatan otomatis segera aktif.',
+      'Jatuh tempo dimundurkan 2 hari. Notifikasi keterlambatan otomatis dibuat.',
     );
   };
 
-  const handleExtendLoan = async (loan: Loan) => {
-    await extendLoanDueDate(loan, 3);
-    showToast('success', `Masa pinjam "${loan.bookTitle}" diperpanjang 3 hari.`);
+  const handleUpdateLibrarianCreds = (creds: LibrarianDemoCredentials) => {
+    setLibrarianCreds(creds);
+    showToast('success', 'Kredensial login pustakawan diperbarui.');
   };
 
-  const handleToggleLibrarian = async (member: UserProfile, grant: boolean) => {
-    if (!firebaseUser) return;
-    await toggleMemberLibrarianRole(member, grant, firebaseUser.uid);
-    showToast(
-      'success',
-      grant
-        ? `${member.displayName} kini memiliki akses Pustakawan.`
-        : `Akses Pustakawan untuk ${member.displayName} dicabut.`,
+  const handleResetDemoData = () => {
+    const fresh = resetAllDemoData();
+    setBooks(fresh.books);
+    setLoans(fresh.loans);
+    setHolds(fresh.holds);
+    setNotifications(fresh.notifications);
+    showToast('success', 'Seluruh data katalog & sirkulasi dikembalikan ke awal.');
+  };
+
+  const activeLoanForSelectedBook = useMemo(() => {
+    if (!selectedBook || !activeMember) return undefined;
+    return loans.find(
+      (l) =>
+        l.bookId === selectedBook.id &&
+        l.accountId === activeMember.id &&
+        l.status === 'borrowed',
     );
-  };
+  }, [loans, selectedBook, activeMember]);
 
-  const isLibrarianSessionActive =
-    portalMode === 'librarian' &&
-    userProfile?.role === 'librarian' &&
-    Boolean(librarianSession);
+  const holdsForSelectedBook = useMemo(() => {
+    if (!selectedBook) return [];
+    return holds.filter((h) => h.bookId === selectedBook.id);
+  }, [holds, selectedBook]);
 
-  return (
-    <>
-      {isLibrarianSessionActive && userProfile ? (
+  const toastNode = toast && (
+    <div
+      role="status"
+      aria-live="polite"
+      className={`fixed bottom-5 right-5 z-50 max-w-sm bg-white border rounded-xl px-4 py-3 shadow-lg flex items-center gap-3 text-xs ${
+        toast.type === 'error'
+          ? 'border-[#F5CACA] text-[#9F2B2B]'
+          : 'border-[#E3DDD3] text-[#26211E]'
+      }`}
+    >
+      {toast.type === 'error' ? (
+        <AlertTriangle className="w-4 h-4 shrink-0 text-[#9F2B2B]" />
+      ) : (
+        <CheckCircle2 className="w-4 h-4 shrink-0 text-[#3F6253]" />
+      )}
+      <span className="flex-1 leading-snug">{toast.message}</span>
+      <button
+        type="button"
+        onClick={() => setToast(null)}
+        aria-label="Tutup pesan"
+        className="text-[#635B55] hover:text-[#26211E] cursor-pointer"
+      >
+        <X className="w-4 h-4" />
+      </button>
+    </div>
+  );
+
+  // Separated Librarian Portal / Login Flow
+  if (activePage === 'librarian') {
+    if (!isLibrarianAuthenticated) {
+      return (
+        <>
+          <LibrarianLoginView
+            librarianCreds={librarianCreds}
+            onLoginSuccess={handleLibrarianLoginSuccess}
+            onBackToPublic={() => setActivePage('catalog')}
+          />
+          {toastNode}
+        </>
+      );
+    }
+
+    return (
+      <>
         <LibrarianView
-          userProfile={userProfile}
-          librarianSession={librarianSession}
           books={books}
-          allLoans={allLoans}
-          notifications={notifications}
-          allMembers={allMembers}
-          onCreateBook={handleCreateBook}
+          loans={loans}
+          holds={holds}
+          librarianCreds={librarianCreds}
+          initialTab={librarianTab}
+          onAddBook={handleAddBook}
           onUpdateBook={handleUpdateBook}
           onDeleteBook={handleDeleteBook}
-          onSeedStarterCatalog={handleSeedStarterCatalog}
-          onReturnLoan={handleReturnBook}
+          onReturnLoan={handleReturnLoan}
           onSimulateOverdue={handleSimulateOverdue}
-          onExtendLoan={handleExtendLoan}
-          onRunOverdueSweep={runOverdueCheck}
-          onMarkNotificationRead={handleMarkNotificationRead}
-          onToggleLibrarian={handleToggleLibrarian}
-          onLibrarianCredentialsUpdated={(updated) => {
-            setLibrarianSession(updated);
-            showToast('success', 'Username & password pustakawan berhasil diperbarui.');
-          }}
-          onSwitchToMemberView={() => {
-            setPortalMode('member');
-            setActiveTab('catalog');
-          }}
-          onSignOut={handleSignOut}
+          onUpdateLibrarianCreds={handleUpdateLibrarianCreds}
+          onResetDemoData={handleResetDemoData}
+          onExitLibrarianMode={handleExitLibrarianMode}
         />
-      ) : (
-        <div className="min-h-screen flex flex-col bg-[#FAF6F2] text-[#2A1A1F]">
-          <Header
-            activeTab={activeTab}
-            onSelectTab={setActiveTab}
-            userProfile={userProfile}
-            unreadNotificationsCount={unreadUserNotifications.length}
-            isAuthenticating={isAuthenticating}
-            onOpenAuthModal={openAuthModal}
-            onSwitchToLibrarianWorkspace={() => {
-              if (librarianSession) {
-                setPortalMode('librarian');
-              } else {
-                openAuthModal('librarian');
-              }
-            }}
-            onSignOut={handleSignOut}
-          />
+        {toastNode}
+      </>
+    );
+  }
 
-          {unreadOverdueForUser.length > 0 && activeTab !== 'notifications' && (
-            <div className="bg-[#FEF2F2] border-b border-[#FECACA]">
-              <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 text-[#B91C1C]">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span className="font-medium">
-                    Peringatan Otomatis: Anda memiliki{' '}
-                    <span className="font-mono tabular-nums font-semibold">
-                      {unreadOverdueForUser.length}
-                    </span>{' '}
-                    peminjaman buku yang melewati batas pengembalian.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('notifications')}
-                  className="text-xs font-semibold text-[#B91C1C] underline underline-offset-4 hover:text-[#991B1B] self-start sm:self-auto cursor-pointer"
-                >
-                  Lihat Notifikasi
-                </button>
-              </div>
-            </div>
-          )}
-
-          <main className="flex-1">
-            {activeTab === 'catalog' && (
-              <CatalogView
-                books={books}
-                loadingBooks={loadingBooks}
-                userProfile={userProfile}
-                activeUserLoans={userLoans}
-                onSelectBook={setSelectedBook}
-                onReadBook={setReadingBook}
-                onOpenAuthModal={openAuthModal}
-                onSeedStarterCatalog={handleSeedStarterCatalog}
-                isSeeding={isSeeding}
-              />
-            )}
-
-            {activeTab === 'loans' && (
-              <LoansHistoryView
-                userProfile={userProfile}
-                loans={userLoans}
-                books={books}
-                loadingLoans={loadingLoans}
-                returningLoanId={returningLoanId}
-                onReturnBook={handleReturnBook}
-                onReadBook={setReadingBook}
-                onBrowseCatalog={() => setActiveTab('catalog')}
-                onSignIn={() => openAuthModal('member')}
-              />
-            )}
-
-            {activeTab === 'notifications' && (
-              <NotificationsView
-                userProfile={userProfile}
-                notifications={userNotifications}
-                loans={userLoans}
-                onMarkRead={handleMarkNotificationRead}
-                onMarkAllRead={handleMarkAllUserNotificationsRead}
-                onReturnLoanById={handleReturnLoanById}
-                onSignIn={() => openAuthModal('member')}
-              />
-            )}
-          </main>
-
-          <footer className="border-t border-[#EADFD9] bg-[#FAF6F2] mt-16">
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#6E585F]">
-              <p>
-                CeriLib Perpustakaan Digital · Peminjaman Daring & Pengelolaan Koleksi Minimalis
-              </p>
-              <div className="flex items-center gap-5">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('catalog')}
-                  className="hover:text-[#2A1A1F] cursor-pointer"
-                >
-                  Katalog
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('loans')}
-                  className="hover:text-[#2A1A1F] cursor-pointer"
-                >
-                  Riwayat Pinjam
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openAuthModal('librarian')}
-                  className="hover:text-[#8F2D45] cursor-pointer"
-                >
-                  Portal Pustakawan
-                </button>
-              </div>
-            </div>
-          </footer>
-
-          <BookDetailModal
-            book={selectedBook}
-            userProfile={userProfile}
-            activeLoanForBook={userLoans.find(
-              (l) => l.bookId === selectedBook?.id && l.status === 'borrowed',
-            )}
-            isBorrowing={isBorrowing}
-            onClose={() => setSelectedBook(null)}
-            onBorrow={handleBorrowBook}
-            onReadBook={(book) => {
-              setSelectedBook(null);
-              setReadingBook(book);
-            }}
-            onSignIn={() => openAuthModal('member')}
-          />
-
-          <DigitalReaderModal
-            book={readingBook}
-            onClose={() => setReadingBook(null)}
-          />
-        </div>
-      )}
-
-      {/* Dual-Portal Auth Modal */}
-      <AuthPortalModal
-        isOpen={authModalOpen}
-        initialPortal={authInitialPortal}
-        isAuthenticating={isAuthenticating}
-        authError={authError}
-        userProfile={userProfile}
-        librarianSession={librarianSession}
-        onClose={() => setAuthModalOpen(false)}
-        onMemberGoogleLogin={handleMemberGoogleLogin}
-        onLibrarianCredentialsVerified={handleLibrarianCredentialsVerified}
-        onConnectLibrarianFirestore={handleConnectLibrarianFirestore}
+  // Public & Member Experience
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FAF8F5] text-[#26211E]">
+      <Header
+        activePage={activePage}
+        onSelectPage={setActivePage}
+        onScrollToCatalog={handleScrollToCatalog}
+        activeMember={activeMember}
+        isLibrarianAuthenticated={isLibrarianAuthenticated}
+        unreadNotificationsCount={unreadNotificationsCount}
+        activeLoansCount={activeLoansCountForMember}
+        onOpenMemberAuthModal={() => openMemberLoginModal()}
+        onSignOutMember={handleSignOutMember}
+        onOpenLibrarianSection={handleOpenLibrarianSection}
+        onExitLibrarianMode={handleExitLibrarianMode}
       />
 
-      {/* Action Toast Feedback */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed bottom-5 right-5 z-50 max-w-sm bg-white border rounded-xl px-4 py-3 shadow-lg flex items-center gap-3 text-xs ${
-            toast.type === 'error'
-              ? 'border-[#FECACA] text-[#B91C1C]'
-              : 'border-[#EADFD9] text-[#2A1A1F]'
-          }`}
-        >
-          {toast.type === 'error' ? (
-            <AlertTriangle className="w-4 h-4 shrink-0 text-[#B91C1C]" />
-          ) : (
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-[#15803D]" />
-          )}
-          <span className="flex-1 leading-snug">{toast.message}</span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            aria-label="Tutup pesan"
-            className="text-[#6E585F] hover:text-[#2A1A1F] cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      {activeMember &&
+        unreadOverdueForMember.length > 0 &&
+        activePage !== 'notifications' && (
+          <div className="bg-[#FDF2F2] border-b border-[#F5CACA]">
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-[#9F2B2B]">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span className="font-medium">
+                  Pengingat Otomatis: {activeMember.name} memiliki{' '}
+                  <span className="font-mono tabular-nums font-semibold">
+                    {unreadOverdueForMember.length}
+                  </span>{' '}
+                  peminjaman yang melewati batas waktu pengembalian.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivePage('notifications')}
+                className="text-xs font-semibold text-[#9F2B2B] underline underline-offset-4 hover:text-[#7A2020] self-start sm:self-auto cursor-pointer"
+              >
+                Buka Notifikasi
+              </button>
+            </div>
+          </div>
+        )}
+
+      <main className="flex-1">
+        {activePage === 'catalog' && (
+          <CatalogView
+            books={books}
+            loans={loans}
+            holds={holds}
+            activeAccount={activeMember}
+            onSelectBook={(book) => setSelectedBookId(book.id)}
+            onBorrowAction={handleCatalogBorrowAction}
+            onReadBook={handleReadBookRequest}
+            onOpenMemberAuth={() => openMemberLoginModal()}
+          />
+        )}
+
+        {activePage === 'loans' && (
+          <LoansHistoryView
+            activeAccount={activeMember}
+            loans={loans}
+            holds={holds}
+            books={books}
+            onReturnBook={handleReturnLoan}
+            onCancelHold={handleCancelHold}
+            onReadBook={handleReadBookRequest}
+            onBrowseCatalog={() => setActivePage('catalog')}
+            onOpenMemberAuth={() => openMemberLoginModal()}
+          />
+        )}
+
+        {activePage === 'notifications' && (
+          <NotificationsView
+            activeAccount={activeMember}
+            notifications={notifications}
+            loans={loans}
+            onMarkRead={handleMarkNotificationRead}
+            onMarkAllRead={handleMarkAllNotificationsRead}
+            onReturnLoanByBookId={handleReturnLoanByBookId}
+            onOpenMemberAuth={() => openMemberLoginModal()}
+          />
+        )}
+      </main>
+
+      <footer className="border-t border-[#E3DDD3] bg-[#FAF8F5] mt-16">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#635B55]">
+          <p className="font-serif text-sm text-[#26211E]">
+            CeriLib{' '}
+            <span className="font-sans text-xs text-[#635B55]">
+              · Perpustakaan Digital Umum · Layanan Sirkulasi & Ruang Baca Daring
+            </span>
+          </p>
+          <div className="flex items-center gap-5">
+            <button
+              type="button"
+              onClick={() => {
+                setActivePage('catalog');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="hover:text-[#26211E] cursor-pointer"
+            >
+              Beranda
+            </button>
+            <button
+              type="button"
+              onClick={() => setActivePage('loans')}
+              className="hover:text-[#26211E] cursor-pointer"
+            >
+              Pinjaman Saya
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenLibrarianSection('catalog')}
+              className="hover:text-[#7A2E3A] cursor-pointer"
+            >
+              Portal Pustakawan
+            </button>
+          </div>
         </div>
-      )}
-    </>
+      </footer>
+
+      <BookDetailModal
+        book={selectedBook}
+        activeAccount={activeMember}
+        activeLoanForBook={activeLoanForSelectedBook}
+        bookHolds={holdsForSelectedBook}
+        onClose={() => setSelectedBookId(null)}
+        onBorrow={handleBorrowBook}
+        onJoinHold={handleJoinHold}
+        onCancelHold={handleCancelHold}
+        onReadBook={(book) => {
+          setSelectedBookId(null);
+          handleReadBookRequest(book);
+        }}
+        onRequireMemberLogin={(reason) => {
+          const bookId = selectedBook?.id;
+          setSelectedBookId(null);
+          openMemberLoginModal(reason, bookId);
+        }}
+      />
+
+      <DigitalReaderModal
+        book={readingBook}
+        onClose={() => setReadingBook(null)}
+      />
+
+      <AuthModal
+        isOpen={authModalOpen}
+        activeMember={activeMember}
+        promptReason={authPromptReason}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthPromptReason(null);
+          setPendingBookIdAfterAuth(null);
+        }}
+        onSubmitEmail={handleSubmitMemberEmail}
+        onSignOutMember={handleSignOutMember}
+      />
+
+      {toastNode}
+    </div>
   );
 }

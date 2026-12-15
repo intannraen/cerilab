@@ -1,182 +1,286 @@
-import { useEffect, useState } from 'react';
-import { Book, Loan, UserProfile } from '../types/library';
+import { useState } from 'react';
+import {
+  Book,
+  HoldQueueItem,
+  LibraryAccount,
+  LoanRecord,
+} from '../types/library';
 import { BookCover } from './BookCover';
 import { formatIndonesianDate } from '../services/libraryService';
-import { BookOpen, Calendar, CheckCircle2, X } from 'lucide-react';
+import { BookOpen, Calendar, CheckCircle2, Clock, X } from 'lucide-react';
 
 interface BookDetailModalProps {
   book: Book | null;
-  userProfile: UserProfile | null;
-  activeLoanForBook: Loan | undefined;
-  isBorrowing: boolean;
+  activeAccount: LibraryAccount | null;
+  activeLoanForBook: LoanRecord | undefined;
+  bookHolds: HoldQueueItem[];
   onClose: () => void;
-  onBorrow: (book: Book, durationDays: number) => Promise<void>;
+  onBorrow: (book: Book, durationDays: number) => void;
+  onJoinHold: (book: Book) => void;
+  onCancelHold: (holdId: string) => void;
   onReadBook: (book: Book) => void;
-  onSignIn: () => void;
+  onRequireMemberLogin: (reason: string) => void;
 }
 
 export function BookDetailModal({
   book,
-  userProfile,
+  activeAccount,
   activeLoanForBook,
-  isBorrowing,
+  bookHolds,
   onClose,
   onBorrow,
+  onJoinHold,
+  onCancelHold,
   onReadBook,
-  onSignIn,
+  onRequireMemberLogin,
 }: BookDetailModalProps) {
-  const [durationDays, setDurationDays] = useState<number>(book?.loanDurationDays || 7);
-
-  useEffect(() => {
-    if (book) {
-      setDurationDays(book.loanDurationDays || 7);
-    }
-  }, [book]);
+  const [durationDays, setDurationDays] = useState<number>(7);
 
   if (!book) return null;
 
-  const isAvailable = book.availableCopies > 0;
-  const durationOptions = Array.from(new Set([3, 7, 14, book.loanDurationDays])).sort(
-    (a, b) => a - b,
-  );
-  const estimatedDue = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000);
+  const isAvailable = book.availableQuota > 0;
+  const myHoldIndex = activeAccount
+    ? bookHolds.findIndex((h) => h.accountId === activeAccount.id)
+    : -1;
+  const myHold = myHoldIndex >= 0 ? bookHolds[myHoldIndex] : undefined;
+  const estimatedDueDate = new Date(Date.now() + durationDays * 86400000);
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#2A1A1F]/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#26211E]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="book-detail-title"
     >
-      <div className="bg-[#FAF6F2] border border-[#EADFD9] rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-xl">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#EADFD9] bg-white sticky top-0 z-10">
-          <div className="text-xs text-[#6E585F] flex items-center gap-2">
-            <span className="font-medium text-[#8F2D45]">{book.category}</span>
+      <div className="bg-[#FAF8F5] border border-[#E3DDD3] rounded-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto shadow-xl">
+        {/* Sticky Top Bar */}
+        <div className="px-6 py-4 bg-white border-b border-[#E3DDD3] flex items-center justify-between gap-4 sticky top-0 z-10">
+          <div className="text-xs text-[#635B55] flex flex-wrap items-center gap-2">
+            <span className="font-medium text-[#7A2E3A]">{book.genre}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">DDC {book.ddc}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums">ISBN {book.isbn}</span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup detail buku"
-            className="p-1.5 rounded-lg text-[#6E585F] hover:text-[#2A1A1F] hover:bg-[#F3EAE6] transition-colors cursor-pointer"
+            aria-label="Tutup detail e-book"
+            className="p-1.5 rounded-lg text-[#635B55] hover:text-[#26211E] hover:bg-[#FAF8F5] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="p-6 sm:p-8 grid grid-cols-1 md:grid-cols-12 gap-8">
-          <div className="md:col-span-5">
+          {/* Left Cover & Bibliographic Strip */}
+          <div className="md:col-span-5 space-y-4">
             <BookCover
-              src={book.coverUrl}
+              coverDataUrl={book.coverDataUrl}
               title={book.title}
               author={book.author}
-              category={book.category}
+              genre={book.genre}
+              publisher={book.publisher}
+              publishedYear={book.publishedYear}
               className="rounded-xl"
             />
+
+            <dl className="bg-white border border-[#E3DDD3] rounded-xl divide-y divide-[#EFEAE2] text-xs">
+              <div className="px-4 py-2.5 flex justify-between gap-3">
+                <dt className="text-[#635B55]">Penerbit</dt>
+                <dd className="font-medium text-[#26211E] text-right">{book.publisher}</dd>
+              </div>
+              <div className="px-4 py-2.5 flex justify-between gap-3">
+                <dt className="text-[#635B55]">Tahun Terbit</dt>
+                <dd className="font-mono tabular-nums font-medium text-[#26211E]">
+                  {book.publishedYear}
+                </dd>
+              </div>
+              <div className="px-4 py-2.5 flex justify-between gap-3">
+                <dt className="text-[#635B55]">Klasifikasi DDC</dt>
+                <dd className="font-mono tabular-nums font-medium text-[#26211E]">
+                  {book.ddc}
+                </dd>
+              </div>
+              <div className="px-4 py-2.5 flex justify-between gap-3">
+                <dt className="text-[#635B55]">ISBN</dt>
+                <dd className="font-mono tabular-nums font-medium text-[#26211E]">
+                  {book.isbn}
+                </dd>
+              </div>
+              <div className="px-4 py-2.5 flex justify-between gap-3">
+                <dt className="text-[#635B55]">Jumlah Halaman</dt>
+                <dd className="font-mono tabular-nums font-medium text-[#26211E]">
+                  {book.pages} hlm
+                </dd>
+              </div>
+              <div className="px-4 py-2.5 flex justify-between gap-3">
+                <dt className="text-[#635B55]">Lisensi Tersedia</dt>
+                <dd
+                  className={`font-mono tabular-nums font-semibold ${
+                    isAvailable ? 'text-[#3F6253]' : 'text-[#9F2B2B]'
+                  }`}
+                >
+                  {book.availableQuota} / {book.totalQuota}
+                </dd>
+              </div>
+            </dl>
           </div>
 
+          {/* Right Synopsis, Excerpt & Circulation Actions */}
           <div className="md:col-span-7 flex flex-col justify-between gap-6">
-            <div className="space-y-4">
+            <div className="space-y-5">
               <div>
                 <h2
                   id="book-detail-title"
-                  className="font-display text-2xl font-semibold text-[#2A1A1F] leading-tight"
+                  className="font-serif text-2xl sm:text-3xl font-semibold text-[#26211E] leading-tight"
                 >
                   {book.title}
                 </h2>
-                <p className="text-sm text-[#6E585F] mt-1">{book.author}</p>
+                <p className="text-sm text-[#635B55] mt-1.5">
+                  Oleh <strong className="text-[#26211E] font-medium">{book.author}</strong>
+                </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6E585F] font-mono tabular-nums border-y border-[#EADFD9] py-3">
-                <span>Tahun: {book.publishedYear}</span>
-                <span aria-hidden="true">·</span>
-                <span>Halaman: {book.pages}</span>
-                <span aria-hidden="true">·</span>
-                <span className={isAvailable ? 'text-[#15803D] font-medium' : 'text-[#B91C1C] font-medium'}>
-                  Stok: {book.availableCopies}/{book.totalCopies}
-                </span>
+              <div className="space-y-2">
+                <h3 className="text-xs uppercase tracking-wider font-semibold text-[#635B55]">
+                  Sinopsis
+                </h3>
+                <p className="text-sm text-[#352F2B] leading-relaxed">{book.synopsis}</p>
               </div>
 
-              <p className="text-sm text-[#3F2C32] leading-relaxed">{book.synopsis}</p>
+              <div className="bg-white border border-[#E3DDD3] rounded-xl p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs uppercase tracking-wider font-semibold text-[#7A2E3A]">
+                    Cuplikan Bacaan Awal
+                  </h3>
+                  <span className="text-[11px] text-[#635B55]">Bab 1</span>
+                </div>
+                <p className="text-xs text-[#635B55] leading-relaxed line-clamp-5 whitespace-pre-line">
+                  {book.chapter1Excerpt}
+                </p>
+              </div>
             </div>
 
-            {/* Borrowing Action Panel */}
-            <div className="bg-white border border-[#EADFD9] rounded-xl p-5 space-y-4">
-              {activeLoanForBook ? (
+            {/* Circulation Control Box */}
+            <div className="bg-white border border-[#E3DDD3] rounded-xl p-5 space-y-4">
+              {activeLoanForBook && activeAccount ? (
                 <div className="space-y-3">
-                  <div className="flex items-start gap-2.5 text-sm text-[#15803D]">
+                  <div className="flex items-start gap-2.5 text-sm text-[#3F6253]">
                     <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
                     <div>
-                      <p className="font-medium">Anda sedang meminjam buku ini</p>
-                      <p className="text-xs text-[#6E585F] mt-0.5 font-mono tabular-nums">
-                        Batas pengembalian: {formatIndonesianDate(activeLoanForBook.dueAt)}
+                      <p className="font-semibold">
+                        Sedang dipinjam oleh {activeAccount.name}
+                      </p>
+                      <p className="text-xs text-[#635B55] font-mono tabular-nums mt-0.5">
+                        Jatuh tempo: {formatIndonesianDate(activeLoanForBook.dueAt)}
                       </p>
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => onReadBook(book)}
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#8F2D45] text-white text-sm font-medium hover:bg-[#762237] transition-colors cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#7A2E3A] text-white text-sm font-medium hover:bg-[#64242E] transition-colors cursor-pointer"
                   >
                     <BookOpen className="w-4 h-4" />
-                    <span>Baca Edisi Daring</span>
+                    <span>Baca Buku di E-Reader</span>
                   </button>
                 </div>
-              ) : !userProfile ? (
-                <div className="space-y-3">
-                  <p className="text-sm text-[#6E585F]">
-                    Masuk sebagai anggota CeriLib untuk meminjam buku ini secara daring.
-                  </p>
+              ) : isAvailable ? (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-[#26211E]">
+                      Pilih Durasi Peminjaman
+                    </span>
+                    <span className="text-xs font-mono tabular-nums text-[#3F6253] font-medium">
+                      {book.availableQuota} dari {book.totalQuota} lisensi tersedia
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    {[3, 7, 14].map((days) => (
+                      <button
+                        key={days}
+                        type="button"
+                        onClick={() => setDurationDays(days)}
+                        className={`py-2 px-3 rounded-lg text-xs font-mono tabular-nums font-medium transition-colors cursor-pointer ${
+                          durationDays === days
+                            ? 'bg-[#7A2E3A] text-white'
+                            : 'bg-[#FAF8F5] border border-[#E3DDD3] text-[#26211E] hover:bg-[#EFEAE2]'
+                        }`}
+                      >
+                        {days} Hari
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-2 text-xs text-[#635B55] font-mono tabular-nums">
+                    <Calendar className="w-4 h-4 text-[#7A2E3A]" />
+                    <span>Batas pengembalian: {formatIndonesianDate(estimatedDueDate)}</span>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={onSignIn}
-                    className="w-full px-5 py-2.5 rounded-lg bg-[#8F2D45] text-white text-sm font-medium hover:bg-[#762237] transition-colors cursor-pointer"
+                    onClick={() => {
+                      if (!activeAccount) {
+                        onRequireMemberLogin(
+                          `Masuk dengan email Anda terlebih dahulu untuk meminjam "${book.title}".`,
+                        );
+                        return;
+                      }
+                      onBorrow(book, durationDays);
+                    }}
+                    className="w-full px-5 py-2.5 rounded-lg bg-[#7A2E3A] text-white text-sm font-medium hover:bg-[#64242E] transition-colors cursor-pointer"
                   >
-                    Masuk untuk Meminjam
+                    {activeAccount ? 'Pinjam Buku' : 'Masuk (Email) untuk Pinjam Buku'}
                   </button>
                 </div>
-              ) : !isAvailable ? (
-                <div className="text-sm text-[#B91C1C] font-medium">
-                  Seluruh salinan buku sedang dipinjam anggota lain. Silakan periksa kembali secara berkala.
-                </div>
               ) : (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <label className="block text-xs font-medium text-[#2A1A1F]">
-                      Pilih Durasi Peminjaman
-                    </label>
-                    <div className="flex flex-wrap gap-2">
-                      {durationOptions.map((days) => (
-                        <button
-                          key={days}
-                          type="button"
-                          onClick={() => setDurationDays(days)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-mono tabular-nums font-medium transition-colors cursor-pointer ${
-                            durationDays === days
-                              ? 'bg-[#8F2D45] text-white'
-                              : 'bg-[#FAF6F2] border border-[#DECFC8] text-[#2A1A1F] hover:bg-[#F3EAE6]'
-                          }`}
-                        >
-                          {days} Hari
-                        </button>
-                      ))}
+                <div className="space-y-3">
+                  <div className="flex items-start gap-2.5 text-xs text-[#9F2B2B]">
+                    <Clock className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold">
+                        Seluruh kuota lisensi ({book.totalQuota}) sedang dipinjam
+                      </p>
+                      <p className="text-[#635B55] mt-0.5 font-mono tabular-nums">
+                        Jumlah pemustaka dalam antrean saat ini: {bookHolds.length}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs text-[#6E585F] font-mono tabular-nums">
-                    <Calendar className="w-4 h-4 text-[#8F2D45]" />
-                    <span>Jatuh tempo: {formatIndonesianDate(estimatedDue)}</span>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={isBorrowing}
-                    onClick={() => onBorrow(book, durationDays)}
-                    className="w-full px-5 py-2.5 rounded-lg bg-[#8F2D45] text-white text-sm font-medium hover:bg-[#762237] disabled:opacity-60 transition-colors cursor-pointer"
-                  >
-                    {isBorrowing ? 'Memproses Peminjaman...' : 'Pinjam Buku Secara Daring'}
-                  </button>
+                  {myHold ? (
+                    <div className="space-y-2.5">
+                      <p className="text-xs font-medium text-[#7A2E3A] bg-[#FAF8F5] border border-[#E3DDD3] rounded-lg px-3 py-2 font-mono tabular-nums">
+                        Posisi antrean Anda: #{myHoldIndex + 1} dari {bookHolds.length} pemustaka
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onCancelHold(myHold.id)}
+                        className="w-full px-4 py-2 rounded-lg border border-[#E3DDD3] text-xs font-medium text-[#635B55] hover:text-[#26211E] hover:bg-[#FAF8F5] cursor-pointer"
+                      >
+                        Batalkan Antrean
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!activeAccount) {
+                          onRequireMemberLogin(
+                            `Masuk dengan email Anda untuk mengikuti antrean "${book.title}".`,
+                          );
+                          return;
+                        }
+                        onJoinHold(book);
+                      }}
+                      className="w-full px-5 py-2.5 rounded-lg bg-[#9E4732] text-white text-sm font-medium hover:bg-[#823826] transition-colors cursor-pointer"
+                    >
+                      {activeAccount
+                        ? `Ikut Antrean (${bookHolds.length} Menunggu)`
+                        : 'Masuk (Email) untuk Ikut Antrean'}
+                    </button>
+                  )}
                 </div>
               )}
             </div>

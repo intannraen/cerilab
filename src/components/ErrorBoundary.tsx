@@ -45,21 +45,21 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="min-h-screen bg-[#FAF6F2] flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white border border-[#EADFD9] rounded-2xl p-8 text-center">
-            <div className="w-12 h-12 mx-auto mb-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-center text-[#B91C1C]">
+        <div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white border border-[#E3DDD3] rounded-2xl p-8 text-center">
+            <div className="w-12 h-12 mx-auto mb-4 rounded-xl bg-[#FDF2F2] border border-[#F5CACA] flex items-center justify-center text-[#9F2B2B]">
               <AlertTriangle className="w-6 h-6" />
             </div>
-            <h1 className="text-xl font-semibold text-[#2A1A1F] mb-2">
+            <h1 className="font-serif text-xl font-semibold text-[#26211E] mb-2">
               Terjadi Gangguan Sistem
             </h1>
-            <p className="text-sm text-[#6E585F] leading-relaxed mb-6 break-words">
+            <p className="text-sm text-[#635B55] leading-relaxed mb-6 break-words">
               {readableMessage}
             </p>
             <button
               type="button"
               onClick={this.handleReload}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#8F2D45] text-white text-sm font-medium hover:bg-[#762237] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#7A2E3A] text-white text-sm font-medium hover:bg-[#64242E] transition-colors cursor-pointer"
             >
               <RefreshCw className="w-4 h-4" />
               <span>Muat Ulang Halaman</span>

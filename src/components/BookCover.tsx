@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BookGenre } from '../types/library';
 
 interface BookCoverProps {
@@ -78,13 +78,23 @@ export function BookCover({
   const [imgError, setImgError] = useState(false);
   const palette = GENRE_PALETTES[genre] || GENRE_PALETTES['Fiksi & Sastra'];
 
-  if (coverDataUrl && !imgError) {
+  useEffect(() => {
+    setImgError(false);
+  }, [coverDataUrl]);
+
+  const resolvedSrc = coverDataUrl
+    ? coverDataUrl.startsWith('data:')
+      ? coverDataUrl
+      : encodeURI(coverDataUrl)
+    : undefined;
+
+  if (resolvedSrc && !imgError) {
     return (
       <div
         className={`relative aspect-[3/4] w-full overflow-hidden bg-[#F4F0EA] border border-[#E3DDD3] ${className}`}
       >
         <img
-          src={coverDataUrl}
+          src={resolvedSrc}
           alt={`Sampul buku ${title}`}
           onError={() => setImgError(true)}
           className="w-full h-full object-cover"

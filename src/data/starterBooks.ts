@@ -30,6 +30,18 @@ export const PRESET_ACCOUNTS: Record<string, LibraryAccount> = {
   },
 };
 
+export const DEFAULT_BOOK_COVERS: Record<string, string> = {
+  'book-1': '/assets/aistudio/cover laut bercerita.jfif',
+  'book-6': '/assets/aistudio/cover Filosofi Teras.jpg',
+  'book-7': '/assets/aistudio/cover The Psychology of Money.jfif',
+  'book-8': '/assets/aistudio/cover Clean Code.jfif',
+  'book-9': '/assets/aistudio/cover Cosmos.jfif',
+  'book-10': '/assets/aistudio/cover madilog.jfif',
+  'book-11': '/assets/aistudio/cover pengantar ilmu perpustakaan.jpg',
+  'book-13': '/assets/aistudio/cover laut tengah.jfif',
+  'book-14': '/assets/aistudio/cover zero.jfif',
+};
+
 export const INITIAL_BOOKS: Book[] = [
   {
     id: 'book-1',
@@ -44,6 +56,7 @@ export const INITIAL_BOOKS: Book[] = [
     totalQuota: 3,
     availableQuota: 2,
     isPopular: true,
+    coverDataUrl: DEFAULT_BOOK_COVERS['book-1'],
     synopsis:
       'Novel ini mengisahkan Biru Laut, seorang mahasiswa sastra dan aktivis gerakan demokrasi akhir dekade 1990-an yang diculik bersama rekan-rekannya. Dituturkan bergantian dari sudut pandang Laut di dasar samudra dan adiknya Asmara Jati yang terus menuntut kejelasan di daratan, karya ini merangkum persahabatan, keteguhan nurani, serta duka panjang keluarga yang menunggu tanpa kepastian.',
     chapter1Excerpt:
@@ -134,6 +147,7 @@ export const INITIAL_BOOKS: Book[] = [
     totalQuota: 2,
     availableQuota: 0,
     isPopular: false,
+    coverDataUrl: DEFAULT_BOOK_COVERS['book-6'],
     synopsis:
       'Pengenalan filsafat Stoa (Stoikisme) Yunani-Romawi kuno yang dikemas relevan untuk menghadapi kecemasan, amarah, dan tekanan kehidupan urban masa kini. Melalui prinsip dikotomi kendali, pembaca belajar membedakan hal-hal yang berada di bawah kendali diri dan hal-hal di luar kendali agar dapat merespons peristiwa dengan nalar jernih.',
     chapter1Excerpt:
@@ -152,6 +166,7 @@ export const INITIAL_BOOKS: Book[] = [
     totalQuota: 2,
     availableQuota: 2,
     isPopular: false,
+    coverDataUrl: DEFAULT_BOOK_COVERS['book-7'],
     synopsis:
       'Melalui sembilan belas cerita pendek yang memikat, Morgan Housel menunjukkan bahwa keberhasilan finansial tidak semata-mata ditentukan oleh kecerdasan matematis atau rumus investasi yang rumit, melainkan oleh perilaku, kesabaran, pengendalian ego, serta cara seseorang memandang risiko dan rasa cukup.',
     chapter1Excerpt:
@@ -170,6 +185,7 @@ export const INITIAL_BOOKS: Book[] = [
     totalQuota: 2,
     availableQuota: 1,
     isPopular: false,
+    coverDataUrl: DEFAULT_BOOK_COVERS['book-8'],
     synopsis:
       'Buku rujukan klasik bagi perekayasa perangkat lunak yang membahas prinsip, pola, dan praktik menulis kode yang bersih, terstruktur, mudah dibaca, serta tahan terhadap perubahan. Dilengkapi studi kasus refactoring nyata untuk membedakan kode yang sekadar berjalan dengan kode yang terawat secara profesional.',
     chapter1Excerpt:
@@ -188,6 +204,7 @@ export const INITIAL_BOOKS: Book[] = [
     totalQuota: 2,
     availableQuota: 2,
     isPopular: false,
+    coverDataUrl: DEFAULT_BOOK_COVERS['book-9'],
     synopsis:
       'Perjalanan intelektual melintasi lima belas miliar tahun evolusi kosmik, menyatukan astronomi, sejarah peradaban, filsafat ilmu, dan pencarian kehidupan di luar Bumi. Dari Perpustakaan Aleksandria hingga wahana antariksa Voyager, Carl Sagan merayakan rasa ingin tahu manusia sebagai lentera di tengah luasnya semesta.',
     chapter1Excerpt:
@@ -206,6 +223,7 @@ export const INITIAL_BOOKS: Book[] = [
     totalQuota: 2,
     availableQuota: 1,
     isPopular: false,
+    coverDataUrl: DEFAULT_BOOK_COVERS['book-10'],
     synopsis:
       'Karya filsafat dan metode berpikir monumental yang ditulis Tan Malaka selama masa pelarian di Rawajati pada tahun 1942–1943. Buku ini menawarkan kerangka berpikir rasional, empiris, dan dialektis untuk membebaskan masyarakat Nusantara dari pola pikir mistis serta membangun kemandirian ilmu pengetahuan.',
     chapter1Excerpt:
@@ -224,6 +242,7 @@ export const INITIAL_BOOKS: Book[] = [
     totalQuota: 3,
     availableQuota: 3,
     isPopular: false,
+    coverDataUrl: DEFAULT_BOOK_COVERS['book-11'],
     synopsis:
       'Buku teks fundamental ilmu kepustakawanan Indonesia yang memaparkan definisi perpustakaan, jenis-jenis layanan informasi, manajemen koleksi, preservasi bahan pustaka, serta transformasi peran pustakawan dalam era temu kembali informasi berbasis komputer.',
     chapter1Excerpt:
@@ -260,6 +279,7 @@ export const INITIAL_BOOKS: Book[] = [
     totalQuota: 2,
     availableQuota: 2,
     isPopular: false,
+    coverDataUrl: DEFAULT_BOOK_COVERS['book-13'],
     synopsis:
       'Mengisahkan perjalanan Haia, mahasiswi Indonesia yang berjuang mempertahankan impian meraih beasiswa pascasarjana di Korea Selatan di tengah ujian keluarga dan pilihan hidup yang berat. Berlatar kota Seoul hingga pelabuhan Laut Tengah, novel ini memotret keteguhan hati, keikhlasan, dan pertumbuhan kedewasaan.',
     chapter1Excerpt:
@@ -278,6 +298,7 @@ export const INITIAL_BOOKS: Book[] = [
     totalQuota: 2,
     availableQuota: 2,
     isPopular: false,
+    coverDataUrl: DEFAULT_BOOK_COVERS['book-14'],
     synopsis:
       'Kumpulan catatan kuliah tentang inovasi bisnis dan penciptaan nilai baru. Buku ini membedakan kemajuan horizontal (1 ke n, meniru model yang sudah ada) dengan kemajuan vertikal (0 ke 1, menciptakan teknologi atau solusi orisinal yang mengubah cara kerja industri secara mendasar).',
     chapter1Excerpt:

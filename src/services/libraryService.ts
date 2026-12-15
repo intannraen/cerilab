@@ -9,6 +9,7 @@ import {
   LoanRecord,
 } from '../types/library';
 import {
+  DEFAULT_BOOK_COVERS,
   INITIAL_BOOKS,
   INITIAL_HOLDS,
   INITIAL_LOANS,
@@ -16,7 +17,7 @@ import {
 } from '../data/starterBooks';
 
 const STORAGE_KEYS = {
-  books: 'cerilib_v3_books',
+  books: 'cerilib_v4_books',
   loans: 'cerilib_v3_loans',
   holds: 'cerilib_v3_holds',
   notifications: 'cerilib_v3_notifications',
@@ -52,6 +53,11 @@ function safeWriteJson<T>(key: string, value: T): void {
   } catch (err) {
     console.warn('Gagal menyimpan ke localStorage:', err);
   }
+}
+
+export function getDefaultBookCover(bookId: string | null | undefined): string | undefined {
+  if (!bookId) return undefined;
+  return DEFAULT_BOOK_COVERS[bookId];
 }
 
 export function loadInitialBooks(): Book[] {

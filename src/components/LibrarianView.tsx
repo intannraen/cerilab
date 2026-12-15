@@ -10,6 +10,7 @@ import {
 } from '../types/library';
 import {
   formatIndonesianDate,
+  getDefaultBookCover,
   getLoanTiming,
   LibrarianDemoCredentials,
   readCoverImageFile,
@@ -729,21 +730,44 @@ export function LibrarianView({
                         className="sr-only"
                       />
                     </label>
-                    {formState.coverDataUrl && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setFormState((prev) => ({
-                            ...prev,
-                            coverDataUrl: undefined,
-                          }))
-                        }
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E3DDD3] text-xs font-medium text-[#7A2E3A] hover:bg-[#FAF8F5] cursor-pointer"
-                      >
-                        <Undo2 className="w-3.5 h-3.5" />
-                        <span>Kembali ke Cover Editorial Default</span>
-                      </button>
-                    )}
+                    {(() => {
+                      const defaultCover = getDefaultBookCover(editingBookId);
+                      const isModifiedFromDefault =
+                        (formState.coverDataUrl || undefined) !== defaultCover;
+                      return (
+                        <>
+                          {isModifiedFromDefault && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFormState((prev) => ({
+                                  ...prev,
+                                  coverDataUrl: defaultCover,
+                                }))
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E3DDD3] text-xs font-medium text-[#7A2E3A] hover:bg-[#FAF8F5] cursor-pointer"
+                            >
+                              <Undo2 className="w-3.5 h-3.5" />
+                              <span>Kembali ke Cover Default</span>
+                            </button>
+                          )}
+                          {formState.coverDataUrl && defaultCover && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFormState((prev) => ({
+                                  ...prev,
+                                  coverDataUrl: undefined,
+                                }))
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#E3DDD3] text-xs font-medium text-[#635B55] hover:text-[#26211E] hover:bg-[#FAF8F5] cursor-pointer"
+                            >
+                              <span>Gunakan Cover Editorial CSS</span>
+                            </button>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                   {coverError && (
                     <p className="text-xs text-[#9F2B2B]">{coverError}</p>

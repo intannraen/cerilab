@@ -17,7 +17,7 @@ import {
 } from '../data/starterBooks';
 
 const STORAGE_KEYS = {
-  books: 'cerilib_v4_books',
+  books: 'cerilib_v5_books',
   loans: 'cerilib_v3_loans',
   holds: 'cerilib_v3_holds',
   notifications: 'cerilib_v3_notifications',

@@ -32,6 +32,10 @@ export const PRESET_ACCOUNTS: Record<string, LibraryAccount> = {
 
 export const DEFAULT_BOOK_COVERS: Record<string, string> = {
   'book-1': '/assets/aistudio/cover laut bercerita.jfif',
+  'book-2': '/assets/aistudio/cover cantik itu luka.jpg',
+  'book-3': '/assets/aistudio/cover bumi manusia.jpg',
+  'book-4': '/assets/aistudio/cover Sapiens.jpeg',
+  'book-5': '/assets/aistudio/cover Atomic Habits.jpg',
   'book-6': '/assets/aistudio/cover Filosofi Teras.jpg',
   'book-7': '/assets/aistudio/cover The Psychology of Money.jfif',
   'book-8': '/assets/aistudio/cover Clean Code.jfif',
@@ -75,6 +79,7 @@ export const INITIAL_BOOKS: Book[] = [
     totalQuota: 2,
     availableQuota: 2,
     isPopular: true,
+    coverDataUrl: DEFAULT_BOOK_COVERS['book-2'],
     synopsis:
       'Berlatar kota pesisir fiktif Halimunda dari masa kolonial hingga pascakemerdekaan, kisah ini mengikuti Dewi Ayu yang bangkit dari kuburnya dua puluh satu tahun setelah kematiannya. Melalui silsilah keluarganya yang penuh ironi dan tragedi, novel ini memadukan realisme magis dengan sejarah kelam kekuasaan, dendam, serta luka sosial lintas generasi.',
     chapter1Excerpt:
@@ -93,6 +98,7 @@ export const INITIAL_BOOKS: Book[] = [
     totalQuota: 3,
     availableQuota: 0,
     isPopular: true,
+    coverDataUrl: DEFAULT_BOOK_COVERS['book-3'],
     synopsis:
       'Sebagai jilid pertama Tetralogi Buru, roman sejarah ini menuturkan perjalanan Minke, pemuda pribumi terpelajar di sekolah HBS Surabaya pada pergantian abad ke-20. Pertemuannya dengan Nyai Ontosoroh dan Annelies Mellema membawanya berhadapan langsung dengan ketidakadilan hukum kolonial, sekaligus menumbuhkan kesadaran akan martabat manusia dan kekuatan tulisan.',
     chapter1Excerpt:
@@ -111,6 +117,7 @@ export const INITIAL_BOOKS: Book[] = [
     totalQuota: 3,
     availableQuota: 2,
     isPopular: true,
+    coverDataUrl: DEFAULT_BOOK_COVERS['book-4'],
     synopsis:
       'Sebuah tinjauan menyeluruh tentang bagaimana Homo sapiens—makhluk yang semula tidak lebih istimewa daripada mamalia sabana lainnya—mampu menguasai Bumi melalui tiga revolusi besar: Kognitif, Pertanian, dan Ilmiah. Buku ini mengurai peran imajinasi kolektif dalam membentuk agama, uang, imperium, hingga tatanan teknologi modern.',
     chapter1Excerpt:
@@ -129,6 +136,7 @@ export const INITIAL_BOOKS: Book[] = [
     totalQuota: 4,
     availableQuota: 3,
     isPopular: true,
+    coverDataUrl: DEFAULT_BOOK_COVERS['book-5'],
     synopsis:
       'Panduan praktis mengenai bagaimana perubahan perilaku kecil yang dilakukan secara konsisten menghasilkan dampak besar dalam jangka panjang. Dengan kerangka Empat Kaidah Perubahan Perilaku—menjadikannya terlihat, menarik, mudah, dan memuaskan—pembaca diajak merancang sistem keseharian yang berkelanjutan alih-alih bergantung pada motivasi sesaat.',
     chapter1Excerpt:

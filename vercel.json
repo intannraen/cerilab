@@ -1,4 +1,15 @@
 {
+  "headers": [
+    {
+      "source": "/assets/aistudio/(.*)\\.jfif",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "image/jpeg"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/(.*)",
